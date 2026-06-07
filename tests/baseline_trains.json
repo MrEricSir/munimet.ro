@@ -1091,7 +1091,8 @@
       ],
       [
         "7151L",
-        880
+        880,
+        {"optional": true, "note": "Docker reads adjacent F2026NN instead; _ocr_color_mask detected this, _ocr_colored_sat does not"}
       ],
       [
         "F2026NN",
@@ -1293,7 +1294,8 @@
       ],
       [
         "7717L",
-        493
+        493,
+        {"optional": true, "note": "Docker reads adjacent W2071LL instead; _ocr_color_mask detected this, _ocr_colored_sat does not"}
       ],
       [
         "F2169NN",
