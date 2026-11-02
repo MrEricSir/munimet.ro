@@ -160,7 +160,7 @@ tail -f artifacts/runtime/cache-writer.log
 ### Architecture
 
 ```
-Cloud Scheduler (every 3 min)
+Cloud Scheduler (every 10 min)
   ↓ triggers (OAuth)
 munimetro-checker (Cloud Run Job)
   ↓ downloads image + detects status
@@ -232,7 +232,7 @@ This script:
 
 This script:
 1. Creates Cloud Scheduler job
-2. Configures 3-minute interval (`*/3 * * * *`)
+2. Configures 10-minute interval (`*/10 * * * *`)
 3. Sets up OAuth authentication to trigger Cloud Run Job
 4. Runs test execution
 
@@ -252,18 +252,28 @@ Comprehensive verification checks:
 
 ### Cost Estimate
 
-Typical usage costs approximately $1.17/month:
+The original estimate below assumed a ~10s checker execution. Measured production
+executions (logs, 2026-11) average ~63s wall-clock per run (~45s of actual OCR-based
+detection plus ~18s of container cold-start overhead, since each Cloud Run Job
+execution starts a fresh container), and duration grows with how many trains are
+on screen. At the `*/3 * * * *` schedule this previously used, that worked out to
+roughly **$23/month** for the checker job alone -- the dominant line item on the bill.
 
 | Service | Usage | Cost |
 |---------|-------|------|
 | Cloud Run Service (API) | ~1000 requests/day | $0 (free tier) |
-| Cloud Run Jobs (Checker) | 21,600 executions/month @ ~10s each | $1.04 |
-| Cloud Storage | 1KB file, 75K reads/month | $0.016 |
-| Cloud Scheduler | 1 job | $0.10 |
+| Cloud Run Jobs (Checker) | 4,320 executions/month @ ~63s each (current `*/10 * * * *` schedule) | ~$6.90 |
+| Cloud Run Jobs (Reports) | 1,440 executions/month @ ~18s each | ~$0.65 |
+| Cloud Storage | ~1.4GB image archive + 18MB cache, 30-day lifecycle | ~$0.04 |
+| Cloud Scheduler | 2 jobs | $0.20 |
 
-Cloud Run Jobs are more cost-effective than Services for scheduled tasks due to the absence of idle costs.
+Cloud Run Jobs are more cost-effective than Services for scheduled tasks due to the
+absence of idle costs, but only if the per-execution duration is actually short --
+the checker's per-run cost is driven by its OCR-heavy detection work, so reducing
+that work (fewer Tesseract passes, cheaper preprocessing, less analytics-DB
+round-tripping per run) saves more than lowering the schedule frequency alone.
 
-At 100K API requests/day, estimated cost increases to approximately $2-3/month.
+At 100K API requests/day, estimated API cost increases to approximately $2-3/month.
 
 See [CONFIGURATION.md](../CONFIGURATION.md) for detailed cost breakdown.
 
@@ -424,9 +434,9 @@ gcloud iam service-accounts delete SERVICE_ACCOUNT_EMAIL --quiet
 | Feature | Local | Cloud Run |
 |---------|-------|-----------|
 | Setup time | 2 minutes | 15 minutes (first time) |
-| Cost | Free | ~$0.82/month |
+| Cost | Free | ~$7.80/month (see Cost Estimate above) |
 | Auto-scaling | No | Yes |
-| Auto-updates | No | Yes (every 3 min) |
+| Auto-updates | No | Yes (every 10 min) |
 | Public URL | No | Yes |
 | Persistence | Local files | Cloud Storage |
 | Ideal for | Development, testing | Production, demos |

@@ -26,8 +26,8 @@ class TestIntervalConfiguration:
         # Local development: 30 seconds
         assert DEFAULT_CHECK_INTERVAL == 30
 
-        # Cloud Run: 180 seconds (3 minutes, matches Cloud Scheduler)
-        assert CLOUD_CHECK_INTERVAL == 180
+        # Cloud Run: 600 seconds (10 minutes, matches Cloud Scheduler)
+        assert CLOUD_CHECK_INTERVAL == 600
 
     def test_cloud_interval_is_longer_than_default(self):
         """Test that Cloud Run interval is longer than local interval."""
@@ -36,11 +36,11 @@ class TestIntervalConfiguration:
         assert CLOUD_CHECK_INTERVAL > DEFAULT_CHECK_INTERVAL
 
     def test_cloud_interval_matches_scheduler(self):
-        """Test that Cloud Run interval matches the 3-minute Cloud Scheduler."""
+        """Test that Cloud Run interval matches the 10-minute Cloud Scheduler."""
         from lib.config import CLOUD_CHECK_INTERVAL
 
-        # Cloud Scheduler runs every 3 minutes = 180 seconds
-        assert CLOUD_CHECK_INTERVAL == 180
+        # Cloud Scheduler runs every 10 minutes = 600 seconds
+        assert CLOUD_CHECK_INTERVAL == 600
 
 
 class TestGetCheckIntervalLogic:
@@ -86,7 +86,7 @@ class TestGetCheckIntervalLogic:
         assert get_interval_for_env(None) == 30
 
         # Cloud Run environment
-        assert get_interval_for_env('true') == 180
+        assert get_interval_for_env('true') == 600
 
 
 class TestAnalyticsIntervalIntegration:
@@ -175,9 +175,12 @@ class TestAnalyticsIntervalIntegration:
 
                     result = analytics.get_delay_frequency(days=1)
 
-        # Should be 30/60 + 180/60 = 0.5 + 3 = 3.5 minutes
-        # NOT 2 checks * some_default
-        assert result['total_minutes'] == 3.5
+        # get_delay_frequency uses actual timestamp gaps, not stored interval_seconds:
+        # cutoff (1 day ago) -> first record (1h ago), capped at 15 min
+        # first record -> second record, 5 min apart (not capped)
+        # second record -> now, ~55 min, capped at 15 min
+        # Total: 15 + 5 + 15 = 35 minutes
+        assert result['total_minutes'] == 35.0
 
 
 class TestNotificationIdempotency:

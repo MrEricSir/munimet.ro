@@ -465,8 +465,9 @@ def get_delay_frequency(days=7):
 
     # Calculate actual time coverage using timestamp differences
     # This is more accurate than stored interval_seconds which may be wrong
-    # Cap individual gaps at 5 minutes to handle overnight/restart gaps
-    MAX_GAP_SECONDS = 300  # 5 minutes - any gap larger is considered a break in monitoring
+    # Cap individual gaps at 15 minutes (1.5x the 10-minute Cloud Scheduler
+    # interval, tolerating one missed check) to handle overnight/restart gaps
+    MAX_GAP_SECONDS = 900  # 15 minutes - any gap larger is considered a break in monitoring
 
     cursor.execute('''
         SELECT timestamp, best_status, status

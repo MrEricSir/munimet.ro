@@ -12,7 +12,7 @@ SERVICE_ACCOUNT_EMAIL="${SERVICE_ACCOUNT_NAME}@${PROJECT_ID}.iam.gserviceaccount
 # Status checker job
 CHECKER_JOB="munimetro-checker"
 CHECKER_SCHEDULER="munimetro-status-check"
-CHECKER_SCHEDULE="${CHECKER_SCHEDULE:-*/3 * * * *}"  # Every 3 minutes
+CHECKER_SCHEDULE="${CHECKER_SCHEDULE:-*/10 * * * *}"  # Every 10 minutes
 
 # Analytics reports job
 REPORTS_JOB="munimetro-reports"
@@ -26,7 +26,7 @@ echo "Project: $PROJECT_ID"
 echo "Region: $REGION"
 echo ""
 echo "Schedules:"
-echo "  Status checker: $CHECKER_SCHEDULE (every 3 min)"
+echo "  Status checker: $CHECKER_SCHEDULE (every 10 min)"
 echo "  Analytics reports: $REPORTS_SCHEDULE (every 30 min)"
 echo "=========================================="
 echo ""
@@ -81,7 +81,7 @@ gcloud scheduler jobs create http "$CHECKER_SCHEDULER" \
     --max-retry-attempts=3 \
     --max-backoff=3600s \
     --min-backoff=5s \
-    --description="Triggers MuniMetro status check every 3 minutes" \
+    --description="Triggers MuniMetro status check every 10 minutes" \
     --project="$PROJECT_ID"
 
 echo "✓ Status checker scheduler created: $CHECKER_SCHEDULER"
@@ -127,7 +127,7 @@ echo "Configured schedulers:"
 echo ""
 echo "  Status Checker:"
 echo "    Name: $CHECKER_SCHEDULER"
-echo "    Schedule: $CHECKER_SCHEDULE (every 3 min)"
+echo "    Schedule: $CHECKER_SCHEDULE (every 10 min)"
 echo "    Target: $CHECKER_JOB"
 echo ""
 echo "  Analytics Reports:"

@@ -393,19 +393,19 @@ class TestDelayFrequencyQuery:
                 result = analytics.get_delay_frequency(days=7)
 
         # 100 records at 30s intervals = 99 inter-record gaps * 30s = 49.5 min
-        # Plus gap from cutoff (7 days ago) to first record (3 days ago), capped at 5 min
-        # Plus trailing gap from last record (3 days ago) to now, capped at 5 min
-        assert result['total_minutes'] == 59.5
+        # Plus gap from cutoff (7 days ago) to first record (3 days ago), capped at 15 min
+        # Plus trailing gap from last record (3 days ago) to now, capped at 15 min
+        assert result['total_minutes'] == 79.5
         # 20 yellow records contribute 20 gaps * 30 seconds = 10 minutes delayed
         assert result['delayed_minutes'] == 10.0
-        assert 0.15 <= result['delay_rate'] <= 0.18  # ~17%
+        assert 0.1 <= result['delay_rate'] <= 0.15  # ~12.6%
 
         # Time per status in minutes
-        # First record (green) gets capped 5-min gap from cutoff, records 1-69 get 69 * 30s
-        # Last record (red) gets capped 5-min trailing gap to now
-        assert result['by_status']['green'] == 39.5  # (69 gaps * 30s) + 5 min cutoff gap
+        # First record (green) gets capped 15-min gap from cutoff, records 1-69 get 69 * 30s
+        # Last record (red) gets capped 15-min trailing gap to now
+        assert result['by_status']['green'] == 49.5  # (69 gaps * 30s) + 15 min cutoff gap
         assert result['by_status']['yellow'] == 10.0  # 20 gaps * 30s = 10 min
-        assert result['by_status']['red'] == 10.0  # (10 gaps * 30s) + 5 min trailing gap
+        assert result['by_status']['red'] == 20.0  # (10 gaps * 30s) + 15 min trailing gap
 
     def test_get_delay_frequency_empty_db(self, tmp_path):
         """Test delay frequency with empty database."""
@@ -833,10 +833,13 @@ class TestIntervalHandling:
 
                     result = analytics.get_delay_frequency(days=1)
 
-        # Inter-record gaps: 1 + 6 = 7 minutes
-        # Plus gap from cutoff (1 day ago) to first record (1 hour ago), capped at 5 min
-        # Plus trailing gap from last record (50 min ago) to now, capped at 5 min
-        assert result['total_minutes'] == 17.0
+        # get_delay_frequency uses actual timestamp gaps, not stored interval_seconds.
+        # Records sit at -60, -59, -50, -49 minutes relative to now:
+        # cutoff (1 day ago) -> first record (-60 min), capped at 15 min
+        # -60 -> -59 (1 min), -59 -> -50 (9 min), -50 -> -49 (1 min): 11 min
+        # last record (-49 min) -> now, capped at 15 min
+        # Total: 15 + 11 + 15 = 41 minutes
+        assert result['total_minutes'] == 41.0
 
     def test_mixed_intervals_in_station_delays(self, test_db):
         """Test that station delay minutes are calculated correctly.
@@ -886,7 +889,7 @@ class TestIntervalHandling:
         """Test that timestamp-based calculation handles a single record.
 
         A single record gets the gap from cutoff to its timestamp,
-        capped at MAX_GAP_SECONDS (5 min).
+        capped at MAX_GAP_SECONDS (15 min).
         """
         # Manually insert a record with NULL interval (simulating pre-migration data)
         conn = sqlite3.connect(str(test_db))
@@ -902,15 +905,15 @@ class TestIntervalHandling:
             with patch.object(analytics, '_is_cloud_run', return_value=False):
                 result = analytics.get_delay_frequency(days=1)
 
-        # Single record gets capped gap from cutoff (1 day ago) = 5 min
-        assert result['total_minutes'] == 5.0
+        # Single record gets capped gap from cutoff (1 day ago) = 15 min
+        assert result['total_minutes'] == 15.0
 
     def test_cloud_run_interval_constant_exists(self):
         """Test that CLOUD_CHECK_INTERVAL is defined in config."""
         from lib.config import CLOUD_CHECK_INTERVAL, DEFAULT_CHECK_INTERVAL
 
-        # Cloud Run interval should be 180 seconds (3 minutes)
-        assert CLOUD_CHECK_INTERVAL == 180
+        # Cloud Run interval should be 600 seconds (10 minutes)
+        assert CLOUD_CHECK_INTERVAL == 600
         # Local interval should be 30 seconds
         assert DEFAULT_CHECK_INTERVAL == 30
         # Cloud Run interval should be longer than local

@@ -273,7 +273,7 @@ STALENESS_EXPIRED = 3600     # >60 min: expired (was incorrectly 1800)
 
 # Status check interval
 DEFAULT_CHECK_INTERVAL = 30  # seconds (local development)
-CLOUD_CHECK_INTERVAL = 180   # seconds (Cloud Run - matches Cloud Scheduler)
+CLOUD_CHECK_INTERVAL = 600   # seconds (Cloud Run - matches Cloud Scheduler)
 
 # Analytics report cache
 REPORT_CACHE_MAX_AGE = 1800  # 30 minutes

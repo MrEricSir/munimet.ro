@@ -133,7 +133,7 @@ python lib/detection.py artifacts/runtime/archive/muni_snapshot_20260221_083000_
 - **Region**: `us-west1`
 - **Memory**: 512Mi
 - **CPU**: 1
-- **Task Timeout**: 120s
+- **Task Timeout**: 300s
 - **Max Retries**: 3
 - **Access**: Restricted (Cloud Scheduler only)
 
@@ -141,7 +141,7 @@ python lib/detection.py artifacts/runtime/archive/muni_snapshot_20260221_083000_
 
 - **Job Name**: `munimetro-status-check`
 - **Location**: `us-west1`
-- **Schedule**: `*/3 * * * *` (every 3 minutes)
+- **Schedule**: `*/10 * * * *` (every 10 minutes)
 - **Target**: `munimetro-checker` Cloud Run Job
 - **Authentication**: OAuth (service account)
 - **Retry Policy**: 3 attempts, exponential backoff (5s-3600s)
@@ -252,13 +252,25 @@ PORT=8000
 
 ### Current Monthly Costs
 
+Measured from production logs (2026-11): checker executions average ~63s
+wall-clock each (~45s of OCR-based detection, ~18s of container cold-start
+overhead, since each Cloud Run Job execution starts a fresh container). Duration
+scales with how many trains are visible in the snapshot. At the current
+`*/10 * * * *` schedule (4,320 executions/month):
+
 - **Cloud Run Service (API)**: ~$0 (within free tier at current traffic)
-- **Cloud Run Jobs (Checker)**: ~$0.70 (14,400 executions/month @ ~10s each)
-- **Cloud Storage (Cache)**: ~$0.02 (1KB file, 100K reads/month)
+- **Cloud Run Jobs (Checker)**: ~$6.90 (4,320 executions/month @ ~63s each)
+- **Cloud Run Jobs (Reports)**: ~$0.65 (1,440 executions/month @ ~18s each)
+- **Cloud Storage (Cache + Archive)**: ~$0.04 (~1.4GB, 30-day lifecycle)
 - **Cloud Storage (Reference Data)**: ~$0 (1.1GB, within 5GB free tier)
-- **Cloud Scheduler**: $0.10 (1 job)
+- **Cloud Scheduler**: $0.20 (2 jobs)
 - **Cloud Monitoring**: $0 (within free tier limits)
-- **Total**: ~$0.82/month
+- **Total**: ~$7.80/month
+
+Before the 2026-11 schedule change (checker ran every 3 minutes, 14,400
+executions/month), this totaled roughly **$23-24/month**, almost entirely from
+the checker job -- the original ~10s-per-execution assumption this estimate used
+to be based on was off by ~6x versus measured reality.
 
 ### Scaling Projections
 
