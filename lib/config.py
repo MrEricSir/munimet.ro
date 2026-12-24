@@ -264,16 +264,22 @@ HYSTERESIS_THRESHOLDS = {
 # API / CACHING
 # =============================================================================
 
-# Cache staleness thresholds (seconds)
-CACHE_MAX_AGE = 300          # 5 minutes - max age before fallback
-STALENESS_FRESH = 300        # 0-5 min: fresh
-STALENESS_AGING = 900        # 5-15 min: aging
-STALENESS_STALE = 1800       # 15-30 min: stale
-STALENESS_EXPIRED = 3600     # >60 min: expired (was incorrectly 1800)
-
 # Status check interval
 DEFAULT_CHECK_INTERVAL = 30  # seconds (local development)
 CLOUD_CHECK_INTERVAL = 600   # seconds (Cloud Run - matches Cloud Scheduler)
+
+# Time a single checker execution may take after its scheduled start
+# (cold start + download + OCR detection, ~63s measured, with headroom)
+CHECKER_RUN_ALLOWANCE = 300  # seconds
+
+# Cache staleness thresholds (seconds), derived from the check interval so
+# that normal gaps between scheduled checks never look stale.
+# A cache older than CACHE_MAX_AGE means at least one scheduled check was missed.
+CACHE_MAX_AGE = CLOUD_CHECK_INTERVAL + CHECKER_RUN_ALLOWANCE      # 15 min
+STALENESS_FRESH = CACHE_MAX_AGE                                    # 0-15 min: fresh
+STALENESS_AGING = 2 * CLOUD_CHECK_INTERVAL + CHECKER_RUN_ALLOWANCE  # 15-25 min: aging
+STALENESS_STALE = 3600                                             # 25-60 min: stale
+STALENESS_EXPIRED = STALENESS_STALE                                # >60 min: expired
 
 # Analytics report cache
 REPORT_CACHE_MAX_AGE = 1800  # 30 minutes

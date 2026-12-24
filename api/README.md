@@ -99,7 +99,7 @@ Health check endpoint with component-level status.
 - `unhealthy`: Critical failure (not currently returned as 200)
 
 **Component Status**:
-- `cache`: Status cache freshness (stale if > 5 minutes old)
+- `cache`: Status cache freshness (stale if older than `CACHE_MAX_AGE`, 15 minutes: one scheduled check interval plus checker run time)
 - `analytics`: SQLite database connectivity
 
 ### GET /status
@@ -155,13 +155,14 @@ Current Muni Metro status with two-layer smoothing (best-of-3 + hysteresis).
 - Transition thresholds: worsening (3 checks, ~90s), improving (2 checks, ~60s)
 - Extra smoothing during overnight transitions (11pm-1am, 4am-6am)
 - Reduces false positives from transient detection issues
-- Cache valid for 5 minutes
+- Cache valid for `CACHE_MAX_AGE` (15 minutes: one scheduled check interval plus checker run time)
 - Fallback to live prediction if cache stale (when `ENABLE_FALLBACK=true`)
+- With `ENABLE_FALLBACK=false`, a stale cache is still served; the `staleness` field reports its age level
 
 **Performance**:
 - Cached response: ~30ms
 - Live detection: ~11s (download + OpenCV analysis)
-- Cache-only mode: ~30ms cached, 503 on miss
+- Cache-only mode: ~30ms cached, 503 only when no cache exists
 
 ### GET /feed.xml
 

@@ -143,8 +143,9 @@ class TestStatusEndpoint:
         assert data['staleness_message'] is None
 
     def test_status_aging_data(self, client):
-        """Test staleness level for aging data (5-15 min)."""
-        old_time = (datetime.now() - timedelta(minutes=10)).isoformat()
+        """Test staleness level for aging data (one missed scheduled check)."""
+        from lib.config import STALENESS_FRESH
+        old_time = (datetime.now() - timedelta(seconds=STALENESS_FRESH + 60)).isoformat()
         mock_cache = {
             'cached_at': datetime.now().isoformat(),
             'last_successful_check': old_time,
@@ -174,6 +175,54 @@ class TestStatusEndpoint:
         data = response.json
         assert 'error' in data
         assert 'Cache unavailable' in data['error']
+
+    def test_status_old_cache_fallback_disabled_serves_cache(self, client):
+        """Test /status serves old cache with staleness info when fallback is disabled."""
+        from lib.config import CACHE_MAX_AGE
+        old_time = (datetime.now() - timedelta(seconds=CACHE_MAX_AGE + 60)).isoformat()
+        mock_cache = {
+            'cached_at': old_time,
+            'last_successful_check': old_time,
+            'reported_status': {
+                'status': 'green',
+                'description': 'Normal',
+                'confidence': 1.0,
+                'probabilities': {'green': 1.0, 'yellow': 0.0, 'red': 0.0},
+                'timestamp': old_time,
+            },
+        }
+
+        with patch('api.api.read_cache', return_value=mock_cache):
+            with patch('api.api.ENABLE_FALLBACK', False):
+                response = client.simulate_get('/status')
+
+        assert response.status_code == 200
+        data = response.json
+        assert data['status'] == 'green'
+        assert data['staleness'] == 'aging'
+
+    def test_status_within_check_interval_is_fresh(self, client):
+        """Test that cache aged up to one scheduled check interval is fresh."""
+        from lib.config import CLOUD_CHECK_INTERVAL
+        old_time = (datetime.now() - timedelta(seconds=CLOUD_CHECK_INTERVAL + 60)).isoformat()
+        mock_cache = {
+            'cached_at': old_time,
+            'last_successful_check': old_time,
+            'reported_status': {
+                'status': 'green',
+                'description': 'Normal',
+                'confidence': 1.0,
+                'probabilities': {'green': 1.0, 'yellow': 0.0, 'red': 0.0},
+                'timestamp': old_time,
+            },
+        }
+
+        with patch('api.api.read_cache', return_value=mock_cache):
+            with patch('api.api.ENABLE_FALLBACK', False):
+                response = client.simulate_get('/status')
+
+        assert response.status_code == 200
+        assert response.json['staleness'] == 'fresh'
 
     def test_status_includes_consecutive_failures(self, client):
         """Test that consecutive failures are reported."""
@@ -345,7 +394,8 @@ class TestHealthEndpoint:
 
     def test_health_degraded_stale_cache(self, client):
         """Test health check with stale cache."""
-        old_time = (datetime.now() - timedelta(minutes=10)).isoformat()
+        from lib.config import CACHE_MAX_AGE
+        old_time = (datetime.now() - timedelta(seconds=CACHE_MAX_AGE + 60)).isoformat()
         mock_cache = {
             'cached_at': old_time,
             'reported_status': {'status': 'green'},

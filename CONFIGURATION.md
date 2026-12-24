@@ -146,6 +146,17 @@ python lib/detection.py artifacts/runtime/archive/muni_snapshot_20260221_083000_
 - **Authentication**: OAuth (service account)
 - **Retry Policy**: 3 attempts, exponential backoff (5s-3600s)
 
+The API's cache staleness thresholds in `lib/config.py` are derived from
+`CLOUD_CHECK_INTERVAL`, which must match this schedule:
+
+| Constant | Value | Meaning |
+|---|---|---|
+| `CLOUD_CHECK_INTERVAL` | 600s | Seconds between scheduled checks |
+| `CHECKER_RUN_ALLOWANCE` | 300s | Headroom for one checker execution to finish |
+| `CACHE_MAX_AGE` / `STALENESS_FRESH` | 900s | Older than this means a scheduled check was missed; `/health` reports `degraded` |
+| `STALENESS_AGING` | 1500s | Frontend shows "Status data is N minutes old" between `FRESH` and this |
+| `STALENESS_STALE` / `STALENESS_EXPIRED` | 3600s | Beyond this the frontend shows the error state |
+
 ### Service Account
 
 - **Name**: `munimetro-api`

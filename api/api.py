@@ -53,10 +53,10 @@ def _get_staleness_level(seconds):
 
     Returns:
         tuple: (level, message) where level is one of:
-            'fresh' - Data is current (0-5 min)
-            'aging' - Data is getting old (5-15 min)
-            'stale' - Data is stale (15-30 min)
-            'expired' - Data is too old to trust (>30 min)
+            'fresh' - Data is current (< STALENESS_FRESH)
+            'aging' - Data is getting old (< STALENESS_AGING)
+            'stale' - Data is stale (< STALENESS_STALE)
+            'expired' - Data is too old to trust (>= STALENESS_STALE)
     """
     if seconds < STALENESS_FRESH:
         return ('fresh', None)
@@ -201,6 +201,13 @@ class StatusResource:
 
         # Cache miss or stale - check if fallback is enabled
         if not ENABLE_FALLBACK:
+            # Serve the cached data with its staleness level so the frontend
+            # can decide how to present it
+            if cache_data:
+                resp.status = falcon.HTTP_200
+                resp.media = _build_cached_response(cache_data)
+                return
+
             resp.status = falcon.HTTP_503
             resp.media = {
                 'error': 'Cache unavailable and fallback mode disabled',
