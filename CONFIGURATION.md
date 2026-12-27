@@ -292,7 +292,7 @@ At 100K API requests/day:
 
 ## Image Source
 
-- **URL**: `http://sfmunicentral.com/sfmunicentral_Snapshot_Objects/Mimic1_A7SE582P.jpg`
+- **URL**: `http://www.sfmunicentral.com/sfmunicentral_Snapshot_Objects/Mimic1_A7SE582P.jpg`
 - **Update Frequency**: Real-time (SFMTA internal status board)
 - **Dimensions**: 1860 × 800 pixels
 - **Format**: JPEG
