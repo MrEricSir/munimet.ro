@@ -12,10 +12,10 @@ import numpy as np
 # =============================================================================
 
 # URL for the Muni status display image
-IMAGE_URL = "http://www.sfmunicentral.com/sfmunicentral_Snapshot_Objects/Mimic1_A7SE582P.jpg"
+IMAGE_URL = "https://sfmunicentral.com/sfmunicentral_Snapshot_Objects/Mimic1_A7SE582P.jpg"
 
 # Webpage containing the image (for Selenium fallback)
-WEBPAGE_URL = "http://www.sfmunicentral.com/Enterprise/MetroLO.htm"
+WEBPAGE_URL = "https://sfmunicentral.com/Enterprise/MetroLO.htm"
 WEBPAGE_IMAGE_ID = "snapshotImage"
 WEBPAGE_WAIT_TIME = 10  # seconds
 
