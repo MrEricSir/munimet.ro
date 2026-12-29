@@ -404,7 +404,7 @@ gcloud scheduler jobs run SCHEDULER_JOB_NAME --location REGION
 
 **Network:**
 - API Service and Checker Job run in Google's managed VPC
-- Outbound: HTTPS to sfmunicentral.com only
+- Outbound: HTTPS to sasfmunicentral.blob.core.windows.net (image source) only
 - Bucket is private (no public access)
 - Checker Job has no inbound network (batch execution only)
 

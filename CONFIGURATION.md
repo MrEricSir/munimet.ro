@@ -292,11 +292,17 @@ At 100K API requests/day:
 
 ## Image Source
 
-- **URL**: `https://sfmunicentral.com/sfmunicentral_Snapshot_Objects/Mimic1_A7SE582P.jpg`
+- **URL**: `https://sasfmunicentral.blob.core.windows.net/blob-sfmunicentral/Mimic1_A7SE582P.jpg` (the location `SMCViewer.js` on the source webpage loads from)
 - **Update Frequency**: Real-time (SFMTA internal status board)
 - **Dimensions**: 1860 × 800 pixels
 - **Format**: JPEG
 - **Size**: ~200KB per image
+- **Freshness check**: `IMAGE_MAX_AGE` (300s) in `lib/config.py`. A download whose
+  `Last-Modified` header is older than this (relative to the server's `Date` header)
+  fails as `Stale image`, like any other download failure. This catches a source URL
+  that keeps serving a frozen snapshot after the live image moves elsewhere; once the
+  cache ages past `CACHE_MAX_AGE`, `/health` reports `degraded`. To find the current
+  image location, read the `imageBase` string in `SMCViewer.js` on the source webpage.
 
 ## Detection Configuration
 

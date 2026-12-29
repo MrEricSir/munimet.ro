@@ -257,7 +257,7 @@ The deploy script automatically detects secrets in Secret Manager and mounts the
 
 ### Network Security
 - API Service and Checker Job run in Google's managed VPC
-- Outbound: HTTPS to sfmunicentral.com only
+- Outbound: HTTPS to sasfmunicentral.blob.core.windows.net (image source) only
 - Inbound: API is public, Checker Job has no inbound (batch execution only)
 
 ### Data Security

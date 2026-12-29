@@ -13,7 +13,8 @@ import os
 import requests
 import json
 import tempfile
-from datetime import datetime
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from PIL import Image
 
@@ -43,6 +44,7 @@ from lib.config import (
     IMAGE_URL,
     HTTP_TIMEOUT,
     HTTP_MAX_RETRIES,
+    IMAGE_MAX_AGE,
 )
 
 
@@ -335,6 +337,39 @@ def calculate_best_status(statuses, window_size=3):
 from lib.notifiers import post_to_bluesky
 
 
+def get_image_age_seconds(headers):
+    """
+    Get the age of a downloaded image from its HTTP response headers.
+
+    Age is the server's Date header minus the Last-Modified header, so local
+    clock skew does not matter. Falls back to the local clock when the server
+    sends no Date header.
+
+    Args:
+        headers: Mapping of HTTP response headers
+
+    Returns:
+        float or None: Age in seconds, or None if Last-Modified is missing or unparseable
+    """
+    last_modified_header = headers.get('Last-Modified')
+    if not last_modified_header:
+        return None
+    try:
+        last_modified = parsedate_to_datetime(last_modified_header)
+    except (TypeError, ValueError):
+        return None
+
+    server_now = datetime.now(timezone.utc)
+    date_header = headers.get('Date')
+    if date_header:
+        try:
+            server_now = parsedate_to_datetime(date_header)
+        except (TypeError, ValueError):
+            pass
+
+    return (server_now - last_modified).total_seconds()
+
+
 def download_muni_image(output_folder="muni_snapshots", validate_dimensions=True, max_retries=3):
     """
     Download a single Muni subway status image with retry logic and circuit breaker.
@@ -345,7 +380,7 @@ def download_muni_image(output_folder="muni_snapshots", validate_dimensions=True
     Implements:
     - Circuit breaker pattern to fail fast when service is down
     - Exponential backoff for transient errors (timeouts, connection errors, server errors)
-    - Non-retryable errors (4xx, invalid dimensions) fail immediately
+    - Non-retryable errors (4xx, invalid dimensions, stale image) fail immediately
 
     Args:
         output_folder: Directory to save the image
@@ -426,6 +461,23 @@ def download_muni_image(output_folder="muni_snapshots", validate_dimensions=True
 
             # Non-retryable HTTP errors (4xx)
             response.raise_for_status()
+
+            # Reject a stale image: the source is responding but no longer
+            # updating, so analyzing it would report an outdated status.
+            # Don't count as circuit breaker failure.
+            image_age = get_image_age_seconds(response.headers)
+            if image_age is not None and image_age > IMAGE_MAX_AGE:
+                return {
+                    'success': False,
+                    'filepath': None,
+                    'width': None,
+                    'height': None,
+                    'error': (f"Stale image: last modified {response.headers.get('Last-Modified')} "
+                              f"({image_age:.0f}s old, max {IMAGE_MAX_AGE}s)"),
+                    'attempts': attempts,
+                    'retried': attempts > 1,
+                    'circuit_open': False,
+                }
 
             # Generate filename with timestamp
             timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")

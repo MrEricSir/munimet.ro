@@ -209,6 +209,7 @@ class TestCircuitBreakerIntegration:
         mock_response = type('Response', (), {
             'status_code': 200,
             'content': b'\xff\xd8\xff\xe0' + b'\x00' * 100,  # Minimal JPEG
+            'headers': {},
             'raise_for_status': lambda self: None,
         })()
 

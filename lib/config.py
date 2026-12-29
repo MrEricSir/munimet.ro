@@ -12,7 +12,7 @@ import numpy as np
 # =============================================================================
 
 # URL for the Muni status display image
-IMAGE_URL = "https://sfmunicentral.com/sfmunicentral_Snapshot_Objects/Mimic1_A7SE582P.jpg"
+IMAGE_URL = "https://sasfmunicentral.blob.core.windows.net/blob-sfmunicentral/Mimic1_A7SE582P.jpg"
 
 # Webpage containing the image (for Selenium fallback)
 WEBPAGE_URL = "https://sfmunicentral.com/Enterprise/MetroLO.htm"
@@ -293,6 +293,11 @@ REPORT_CACHE_MAX_AGE = 1800  # 30 minutes
 HTTP_TIMEOUT = 10            # seconds
 HTTP_MAX_RETRIES = 3
 # Exponential backoff: delay = 2^attempt (1s, 2s, 4s)
+
+# Maximum age of the source image, from its Last-Modified header relative to the
+# server's Date header. The live image updates every few seconds; an older image
+# means the source has frozen or moved, and its contents must not be trusted.
+IMAGE_MAX_AGE = 300          # seconds
 
 
 # =============================================================================
