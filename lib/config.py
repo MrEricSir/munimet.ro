@@ -299,6 +299,12 @@ HTTP_MAX_RETRIES = 3
 # means the source has frozen or moved, and its contents must not be trusted.
 IMAGE_MAX_AGE = 300          # seconds
 
+# The reported status normally changes at least twice a day (red overnight,
+# green in the morning). No change for longer than this means detection is
+# likely seeing bad data, and /health reports the status_activity component
+# as degraded. Allows for late-night service extensions on special events.
+STATUS_UNCHANGED_MAX_AGE = 36 * 3600  # seconds
+
 
 # =============================================================================
 # CONFIDENCE THRESHOLDS

@@ -10,11 +10,13 @@ Contains reusable functions for:
 """
 
 import os
+import re
 import requests
 import json
 import tempfile
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
+from urllib.parse import urljoin
 from pathlib import Path
 from PIL import Image
 
@@ -370,9 +372,9 @@ def get_image_age_seconds(headers):
     return (server_now - last_modified).total_seconds()
 
 
-def download_muni_image(output_folder="muni_snapshots", validate_dimensions=True, max_retries=3):
+def download_image_from_url(image_url, output_folder="muni_snapshots", validate_dimensions=True, max_retries=3):
     """
-    Download a single Muni subway status image with retry logic and circuit breaker.
+    Download a single Muni subway status image from one URL, with retry logic and circuit breaker.
 
     The SF Muni Central page uses JavaScript to update the image every 5 seconds,
     but we can access the actual image URL directly.
@@ -383,6 +385,7 @@ def download_muni_image(output_folder="muni_snapshots", validate_dimensions=True
     - Non-retryable errors (4xx, invalid dimensions, stale image) fail immediately
 
     Args:
+        image_url: URL of the status image
         output_folder: Directory to save the image
         validate_dimensions: If True, verify image is 1860x800 and delete if not
         max_retries: Maximum number of retry attempts (default 3)
@@ -435,7 +438,7 @@ def download_muni_image(output_folder="muni_snapshots", validate_dimensions=True
         try:
             # Download with cache-busting parameter (mimics JavaScript behavior)
             params = {'nocache': random.randint(0, 999)}
-            response = requests.get(IMAGE_URL, params=params, timeout=HTTP_TIMEOUT)
+            response = requests.get(image_url, params=params, timeout=HTTP_TIMEOUT)
 
             # Check for server errors (5xx) - these are retryable
             if response.status_code >= 500:
@@ -635,3 +638,84 @@ def detect_muni_status(image_path):
             'image_dimensions': result['image_dimensions'],
         }
     }
+
+
+# Absolute URL of the status image, as it appears in the source webpage's viewer script
+IMAGE_URL_PATTERN = re.compile(r'https?://[^\'"\s]+/Mimic1_\w+\.jpg')
+SCRIPT_SRC_PATTERN = re.compile(r'<script[^>]+src=["\']([^"\']+)["\']', re.IGNORECASE)
+
+
+def discover_image_url():
+    """
+    Find the image URL that the source webpage currently loads.
+
+    The webpage sets its image from a JavaScript file, so this fetches the page,
+    then each script it references, and returns the first image URL found.
+
+    Returns:
+        str or None: Image URL without query string, or None if not found
+    """
+    try:
+        page_response = requests.get(WEBPAGE_URL, timeout=HTTP_TIMEOUT)
+        page_response.raise_for_status()
+    except requests.exceptions.RequestException as e:
+        print(f"  Could not fetch source webpage {WEBPAGE_URL}: {e}")
+        return None
+
+    documents = [page_response.text]
+    for script_src in SCRIPT_SRC_PATTERN.findall(page_response.text):
+        script_url = urljoin(WEBPAGE_URL, script_src)
+        try:
+            script_response = requests.get(script_url, timeout=HTTP_TIMEOUT)
+            script_response.raise_for_status()
+        except requests.exceptions.RequestException as e:
+            print(f"  Could not fetch script {script_url}: {e}")
+            continue
+        documents.append(script_response.text)
+
+    for document in documents:
+        match = IMAGE_URL_PATTERN.search(document)
+        if match:
+            return match.group(0)
+    return None
+
+
+def download_muni_image(output_folder="muni_snapshots", validate_dimensions=True, max_retries=3):
+    """
+    Download the current Muni subway status image.
+
+    Tries IMAGE_URL first. If that fails for any reason other than an open
+    circuit breaker (including a stale image), looks up the image URL the
+    source webpage currently uses and, if it differs, downloads from there.
+
+    Args:
+        output_folder: Directory to save the image
+        validate_dimensions: If True, verify image is 1860x800 and delete if not
+        max_retries: Maximum number of retry attempts per URL (default 3)
+
+    Returns:
+        dict: Same as download_image_from_url(), plus
+            'image_url': str (the URL the result came from)
+    """
+    result = download_image_from_url(IMAGE_URL, output_folder, validate_dimensions, max_retries)
+    result['image_url'] = IMAGE_URL
+    if result['success'] or result['circuit_open']:
+        return result
+
+    print(f"Download from IMAGE_URL failed: {result['error']}")
+    print("Looking up current image URL from source webpage...")
+    discovered_url = discover_image_url()
+    if discovered_url is None:
+        print("  No image URL found on source webpage")
+        return result
+    if discovered_url == IMAGE_URL:
+        print("  Source webpage uses the same URL as IMAGE_URL")
+        return result
+
+    print(f"  Source webpage uses {discovered_url}")
+    discovered_result = download_image_from_url(discovered_url, output_folder, validate_dimensions, max_retries)
+    discovered_result['image_url'] = discovered_url
+    if discovered_result['success']:
+        print(f"WARNING: IMAGE_URL in lib/config.py is outdated. "
+              f"Downloaded from {discovered_url} instead; update IMAGE_URL to match.")
+    return discovered_result

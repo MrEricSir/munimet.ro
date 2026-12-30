@@ -40,6 +40,7 @@ from lib.config import (
     STALENESS_AGING,
     STALENESS_STALE,
     STALENESS_EXPIRED,
+    STATUS_UNCHANGED_MAX_AGE,
 )
 
 # Configuration
@@ -312,6 +313,7 @@ class HealthResource:
 
         Returns component-level health status:
         - cache: Status cache freshness
+        - status_activity: Whether the reported status has changed recently
         - analytics: Analytics database status
         - overall: Aggregated health (healthy/degraded/unhealthy)
         """
@@ -335,6 +337,18 @@ class HealthResource:
                 }
                 if is_stale:
                     overall_status = 'degraded'
+
+                status_since = cache_data.get('reported_status_since')
+                if status_since:
+                    unchanged_seconds = (datetime.now() - datetime.fromisoformat(status_since)).total_seconds()
+                    is_unchanged_too_long = unchanged_seconds > STATUS_UNCHANGED_MAX_AGE
+                    components['status_activity'] = {
+                        'status': 'degraded' if is_unchanged_too_long else 'healthy',
+                        'status_unchanged_seconds': round(unchanged_seconds, 1),
+                        'max_unchanged_seconds': STATUS_UNCHANGED_MAX_AGE,
+                    }
+                    if is_unchanged_too_long:
+                        overall_status = 'degraded'
             else:
                 components['cache'] = {
                     'status': 'unhealthy',

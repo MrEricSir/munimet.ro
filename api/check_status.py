@@ -28,6 +28,7 @@ from lib.detection import apply_status_hysteresis
 from lib.notifiers import notify_status_change
 from lib.analytics import log_status_check
 from lib.image_archive import archive_image, should_archive_baseline
+from lib.config import STATUS_UNCHANGED_MAX_AGE
 
 # Configuration
 SNAPSHOT_DIR = str(PROJECT_ROOT / "artifacts" / "runtime" / "downloads")
@@ -241,6 +242,19 @@ def check_status(should_write_cache=False, interval_seconds=None):
         # Preserve last_notified_status from previous cache
         previous_last_notified = cache_data.get('last_notified_status') if cache_data else None
 
+        # Track when the reported status last changed, to detect bad input data
+        # (e.g. a frozen source image) that keeps the status from ever changing
+        previous_status_since = cache_data.get('reported_status_since') if cache_data else None
+        if hysteresis_result['status_changed'] or previous_status_since is None:
+            reported_status_since = now.isoformat()
+        else:
+            reported_status_since = previous_status_since
+        unchanged_seconds = (now - datetime.fromisoformat(reported_status_since)).total_seconds()
+        if unchanged_seconds > STATUS_UNCHANGED_MAX_AGE:
+            print(f"WARNING: Reported status has been {reported_status['status']} for "
+                  f"{unchanged_seconds / 3600:.1f}h (max {STATUS_UNCHANGED_MAX_AGE / 3600:.0f}h). "
+                  f"The source image may be frozen or detection may be failing.")
+
         # Write cache with status history, hysteresis state, and tracking fields
         cache_data = {
             'statuses': statuses,
@@ -256,6 +270,7 @@ def check_status(should_write_cache=False, interval_seconds=None):
             'last_error': None,
             # Track last successfully notified status for recovery
             'last_notified_status': previous_last_notified,
+            'reported_status_since': reported_status_since,
         }
 
         if write_cache(cache_data):

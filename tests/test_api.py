@@ -430,6 +430,45 @@ class TestHealthEndpoint:
         # Cache component should indicate a problem (unhealthy or degraded)
         assert data['components']['cache']['status'] in ['unhealthy', 'degraded']
 
+    def _get_health_with_status_since(self, client, status_since):
+        mock_cache = {
+            'cached_at': datetime.now().isoformat(),
+            'reported_status': {'status': 'green'},
+        }
+        if status_since is not None:
+            mock_cache['reported_status_since'] = status_since.isoformat()
+
+        with patch('api.api.read_cache', return_value=mock_cache):
+            with patch('lib.analytics.init_db'):
+                with patch('lib.analytics.get_db_connection') as mock_conn:
+                    mock_cursor = MagicMock()
+                    mock_cursor.fetchone.return_value = {'count': 100}
+                    mock_conn.return_value.cursor.return_value = mock_cursor
+                    response = client.simulate_get('/health')
+        return response.json
+
+    def test_health_status_activity_healthy_after_recent_change(self, client):
+        data = self._get_health_with_status_since(client, datetime.now() - timedelta(hours=5))
+
+        assert data['components']['status_activity']['status'] == 'healthy'
+        assert data['status'] == 'healthy'
+
+    def test_health_degraded_when_status_unchanged_too_long(self, client):
+        """A status stuck for days (e.g. frozen source image) degrades health."""
+        from lib.config import STATUS_UNCHANGED_MAX_AGE
+        status_since = datetime.now() - timedelta(seconds=STATUS_UNCHANGED_MAX_AGE + 60)
+        data = self._get_health_with_status_since(client, status_since)
+
+        assert data['components']['status_activity']['status'] == 'degraded'
+        assert data['status'] == 'degraded'
+        # The cache itself is fresh; only the activity check flags the problem
+        assert data['components']['cache']['status'] == 'healthy'
+
+    def test_health_omits_status_activity_without_tracking_field(self, client):
+        data = self._get_health_with_status_since(client, None)
+
+        assert 'status_activity' not in data['components']
+
 
 class TestLatestImageEndpoint:
     """Tests for the /latest-image endpoint."""

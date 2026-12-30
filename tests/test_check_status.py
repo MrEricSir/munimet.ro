@@ -1138,3 +1138,120 @@ class TestPerChannelTracking:
         assert len(calls) == 1
         assert calls[0]['channels'] is None, \
             "Hysteresis transition should pass channels=None to dispatch to all"
+
+
+class TestStatusActivityTracking:
+    """Tests for reported_status_since, which records when the reported status last changed."""
+
+    def _make_status(self, status, timestamp):
+        return {
+            'status': status,
+            'description': f'{status} description',
+            'confidence': 0.99,
+            'probabilities': {'green': 0.005, 'yellow': 0.005, 'red': 0.99},
+            'detection': {'trains': [], 'delays_platforms': [],
+                          'delays_segments': [], 'delays_bunching': [], 'delay_summaries': []},
+            'image_path': '/tmp/old.jpg',
+            'image_dimensions': {'width': 1860, 'height': 800},
+            'timestamp': timestamp,
+        }
+
+    def _make_stable_red_cache(self, reported_status_since=None):
+        red_status = self._make_status('red', '2026-03-01T12:00:00')
+        cache = {
+            'statuses': [red_status, red_status, red_status],
+            'reported_status': red_status,
+            'best_status': red_status,
+            'pending_status': None,
+            'pending_streak': 0,
+            'cached_at': '2026-03-01T12:00:00',
+            'last_notified_status': {'rss': 'red'},
+        }
+        if reported_status_since is not None:
+            cache['reported_status_since'] = reported_status_since
+        return cache
+
+    def _run_check_status(self, cache_before, status_changed=None):
+        """Run check_status on a red detection and return the last saved cache.
+
+        status_changed: if not None, force the hysteresis result's status_changed flag.
+        """
+        from api import check_status as cs_module
+        from lib.detection import apply_status_hysteresis
+
+        saved_caches = []
+
+        def fake_write_cache(data):
+            saved_caches.append(data.copy())
+            return True
+
+        def hysteresis(**kwargs):
+            result = apply_status_hysteresis(**kwargs)
+            if status_changed is not None:
+                result['status_changed'] = status_changed
+            return result
+
+        download_result = {'success': True, 'filepath': '/tmp/test.jpg', 'width': 1860, 'height': 800}
+        detection_result = {
+            'status': 'red',
+            'description': 'red description',
+            'status_confidence': 0.99,
+            'probabilities': {'green': 0.005, 'yellow': 0.005, 'red': 0.99},
+            'detection': {'trains': [], 'delays_platforms': [],
+                          'delays_segments': [], 'delays_bunching': [], 'delay_summaries': []},
+        }
+        notify_results = {'rss': {'success': True, 'skipped': False}}
+
+        with patch.object(cs_module, 'download_muni_image', return_value=download_result), \
+             patch.object(cs_module, 'detect_muni_status', return_value=detection_result), \
+             patch.object(cs_module, 'apply_status_hysteresis', side_effect=hysteresis), \
+             patch.object(cs_module, 'read_cache', return_value=cache_before), \
+             patch.object(cs_module, 'write_cache', side_effect=fake_write_cache), \
+             patch.object(cs_module, 'write_cached_image', return_value=True), \
+             patch.object(cs_module, 'write_cached_badge', return_value=True), \
+             patch.object(cs_module, 'notify_status_change', return_value=notify_results), \
+             patch.object(cs_module, 'log_status_check', return_value=1), \
+             patch('lib.analytics.check_database_health', return_value={'exists': True, 'has_data': True, 'check_count': 1}), \
+             patch.object(cs_module, 'archive_image', return_value=False), \
+             patch.object(cs_module, 'should_archive_baseline', return_value=False):
+            cs_module.check_status(should_write_cache=True)
+
+        return saved_caches[-1]
+
+    def _seconds_ago(self, iso_timestamp):
+        from datetime import datetime
+        return (datetime.now() - datetime.fromisoformat(iso_timestamp)).total_seconds()
+
+    def test_missing_field_is_initialized_to_now(self):
+        cache_after = self._run_check_status(self._make_stable_red_cache())
+
+        assert self._seconds_ago(cache_after['reported_status_since']) < 60
+
+    def test_unchanged_status_keeps_previous_time(self):
+        since = '2026-03-01T01:00:00'
+        cache_after = self._run_check_status(self._make_stable_red_cache(since))
+
+        assert cache_after['reported_status_since'] == since
+
+    def test_status_change_resets_time(self):
+        cache_after = self._run_check_status(
+            self._make_stable_red_cache('2026-03-01T01:00:00'), status_changed=True)
+
+        assert self._seconds_ago(cache_after['reported_status_since']) < 60
+
+    def test_warning_logged_when_unchanged_too_long(self, capsys):
+        from datetime import datetime, timedelta
+        from lib.config import STATUS_UNCHANGED_MAX_AGE
+        since = (datetime.now() - timedelta(seconds=STATUS_UNCHANGED_MAX_AGE + 60)).isoformat()
+
+        self._run_check_status(self._make_stable_red_cache(since))
+
+        assert 'WARNING: Reported status has been red' in capsys.readouterr().out
+
+    def test_no_warning_after_recent_change(self, capsys):
+        from datetime import datetime, timedelta
+        since = (datetime.now() - timedelta(hours=2)).isoformat()
+
+        self._run_check_status(self._make_stable_red_cache(since))
+
+        assert 'WARNING: Reported status' not in capsys.readouterr().out

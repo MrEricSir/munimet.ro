@@ -118,6 +118,14 @@ UPTIME_JSON=$(cat <<EOF
     "useSsl": true,
     "validateSsl": true
   },
+  "contentMatchers": [{
+    "content": "healthy",
+    "matcher": "MATCHES_JSON_PATH",
+    "jsonPathMatcher": {
+      "jsonPath": "\$.status",
+      "jsonMatcher": "EXACT_MATCH"
+    }
+  }],
   "period": "300s",
   "timeout": "10s"
 }
@@ -164,7 +172,7 @@ cat > /tmp/alert-uptime.json <<EOF
   "enabled": true,
   "notificationChannels": ["$CHANNEL_ID"],
   "documentation": {
-    "content": "The MuniMetro API health check is failing. The service may be down or experiencing issues.",
+    "content": "The MuniMetro API health check is failing: /health is unreachable or its overall status is not 'healthy'. Check the 'components' in the /health response: a stale 'cache' means the checker is not producing new data, and a degraded 'status_activity' means the reported status has not changed for too long (often a frozen source image).",
     "mimeType": "text/markdown"
   }
 }
@@ -211,10 +219,10 @@ cat > /tmp/alert-job-failures.json <<EOF
     "conditionThreshold": {
       "filter": "resource.type=\"cloud_run_job\" AND resource.labels.job_name=\"$CHECKER_JOB\" AND metric.type=\"run.googleapis.com/job/completed_execution_count\" AND metric.labels.result=\"failed\"",
       "comparison": "COMPARISON_GT",
-      "thresholdValue": 2,
+      "thresholdValue": 1,
       "duration": "0s",
       "aggregations": [{
-        "alignmentPeriod": "600s",
+        "alignmentPeriod": "1800s",
         "perSeriesAligner": "ALIGN_DELTA"
       }]
     }
@@ -380,8 +388,8 @@ echo "✓ Monitoring setup complete!"
 echo "=========================================="
 echo ""
 echo "Configured alerts:"
-echo "  1. API Down - Health check failing for 5+ minutes"
-echo "  2. Checker Job Failures - Status checker job failing repeatedly"
+echo "  1. API Down - /health unreachable or not reporting healthy for 5+ minutes"
+echo "  2. Checker Job Failures - 2+ failed checker executions within 30 minutes"
 echo "  3. Reports Job Failures - Analytics reports job failing (includes missing database)"
 echo "  4. High Error Rate - API returning >10% errors"
 echo ""

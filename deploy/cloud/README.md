@@ -94,9 +94,9 @@ export ALERT_EMAIL="your-email@example.com"  # Set your email first
 ```
 
 This script:
-- Creates uptime check for API `/health` endpoint (checks every 5 minutes)
-- Creates alert policy for API downtime (alerts if down for 5+ minutes)
-- Creates alert policy for job failures (alerts if checker job fails repeatedly)
+- Creates uptime check for API `/health` endpoint (checks every 5 minutes; passes only when the response's overall `status` is `healthy`, so stale or unchanging status data fails it -- see [api/README.md](../../api/README.md#get-health))
+- Creates alert policy for API downtime (alerts if the uptime check fails for 5+ minutes)
+- Creates alert policy for job failures (alerts on 2+ failed checker executions within 30 minutes)
 - Creates alert policy for high error rates (alerts if API error rate >10%)
 - Sends email notifications to `ALERT_EMAIL`
 

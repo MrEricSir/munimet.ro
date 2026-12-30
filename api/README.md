@@ -85,6 +85,11 @@ Health check endpoint with component-level status.
       "is_stale": false,
       "last_status": "green"
     },
+    "status_activity": {
+      "status": "healthy",
+      "status_unchanged_seconds": 18300.0,
+      "max_unchanged_seconds": 129600
+    },
     "analytics": {
       "status": "healthy",
       "total_checks": 20160
@@ -100,7 +105,10 @@ Health check endpoint with component-level status.
 
 **Component Status**:
 - `cache`: Status cache freshness (stale if older than `CACHE_MAX_AGE`, 15 minutes: one scheduled check interval plus checker run time)
+- `status_activity`: Time since the reported status last changed. Degraded after `STATUS_UNCHANGED_MAX_AGE` (36 hours): the status normally changes at least twice a day (red overnight, green in the morning), so a longer run means the checker is likely analyzing bad data, such as a frozen source image. Omitted until the checker has recorded `reported_status_since` in the cache.
 - `analytics`: SQLite database connectivity
+
+The overall status is `degraded` when `cache` or `status_activity` is degraded. The Cloud Monitoring uptime check requires an overall status of `healthy`, so either one triggers the "MuniMetro API Down" alert.
 
 ### GET /status
 

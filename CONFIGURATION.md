@@ -301,8 +301,18 @@ At 100K API requests/day:
   `Last-Modified` header is older than this (relative to the server's `Date` header)
   fails as `Stale image`, like any other download failure. This catches a source URL
   that keeps serving a frozen snapshot after the live image moves elsewhere; once the
-  cache ages past `CACHE_MAX_AGE`, `/health` reports `degraded`. To find the current
-  image location, read the `imageBase` string in `SMCViewer.js` on the source webpage.
+  cache ages past `CACHE_MAX_AGE`, `/health` reports `degraded`.
+- **Automatic URL discovery**: when a download from `IMAGE_URL` fails for any reason
+  (including a stale image), `download_muni_image()` fetches `WEBPAGE_URL` and the
+  scripts it loads (currently `SMCViewer.js`), finds the absolute `Mimic1_*.jpg` URL in
+  them, and downloads from that instead. The checker then logs
+  `WARNING: IMAGE_URL in lib/config.py is outdated`; update `IMAGE_URL` to the URL it
+  names, since discovery adds extra requests to every check until then.
+- **Status activity check**: `STATUS_UNCHANGED_MAX_AGE` (36 hours) in `lib/config.py`.
+  The checker records when the reported status last changed (`reported_status_since`
+  in the cache). If it stays unchanged longer than this, the checker logs a warning
+  and the `status_activity` component of `/health` reports `degraded`. This catches bad
+  input data that still downloads and analyzes successfully.
 
 ## Detection Configuration
 
